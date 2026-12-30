@@ -119,6 +119,22 @@ final class MailStoreTests {
         #expect(Set(all).isSuperset(of: ["Nested letter", "Nested trashed", "Nested old trash", "Nested spam"]))
     }
 
+    /// "Werbung" (advertising) names a spam folder on some servers, but below the inbox it is as likely where
+    /// someone files newsletters: hiding those would go unnoticed.
+    @Test func defaultSearchKeepsAWerbungFolderBelowTheInbox() throws {
+        let nested = try fixture.addNestedAccount()
+        let werbung = try fixture.store.addMailbox(accountID: nested.id, path: "INBOX/Werbung")
+        _ = try fixture.store.addMessage(FixtureMessage(
+            subject: "Nested newsletter", from: StandardFixture.carol, to: [nested.me], date: fixture.now, mailbox: werbung, body: "x"))
+        let names = subjects(try search { $0.accountIDs = [nested.id] })
+        #expect(names.contains("Nested newsletter"))
+        #expect(!names.contains("Nested spam"))
+        #expect(try store.resolveMailboxes("junk", accountID: nested.id).map(\.id) == [nested.spam])
+        // At top level it stays the server's spam folder.
+        let top = try fixture.store.addMailbox(accountID: fixture.gmail, path: "Werbung")
+        #expect(try store.mailbox(id: top)?.role == .junk)
+    }
+
     @Test func defaultSearchExcludesTrashJunkAndDeletedRows() throws {
         let page = try search { _ in }
         let names = subjects(page)

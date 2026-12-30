@@ -112,6 +112,17 @@ final class TrashTests {
             [letter], MailboxTarget(accountID: nested.id, path: "INBOX"), MailboxTarget(accountID: nested.id, path: "INBOX/Trash"))])
     }
 
+    @Test func newslettersInWerbungBelowTheInboxCanBeTrashed() async throws {
+        let nested = try h.fixture.addNestedAccount()
+        let fixture = h.fixture
+        let werbung = try fixture.store.addMailbox(accountID: nested.id, path: "INBOX/Werbung")
+        let newsletter = try fixture.store.addMessage(FixtureMessage(
+            subject: "Newsletter", from: StandardFixture.carol, to: [nested.me], date: Date(), mailbox: werbung, body: "x"))
+        h.automation.onTrash = { ids, _ in for id in ids { _ = try? fixture.store.moveMessage(id, to: nested.trash) } }
+        let json = try await h.json("trash_messages", ["ids": [.int(Int(newsletter))]])
+        #expect(json["trashed"] as? Int == 1 && json["skipped_already_in_trash_or_junk"] == nil)
+    }
+
     @Test func topLevelTrashWinsOverTheOneBelowTheInbox() async throws {
         // Both hold messages: the top-level one is Mail's, whichever is in use.
         let fixture = h.fixture

@@ -67,6 +67,9 @@ enum MailboxRoleDetector {
             if let first = url.components.first?.lowercased(), names[.archive]!.contains(first) { return .archive }
             return .other
         }
+        // Below the inbox "Werbung" (advertising) is as likely the user's own folder for newsletters, and junk is left
+        // out of searches without a word.
+        if underInbox, last == "werbung" { return .other }
         for (role, set) in names where set.contains(last) { return role }
         // "Deleted Messages (someone@example.com)" style local recovery folders.
         if last.hasPrefix("deleted messages") { return .trash }

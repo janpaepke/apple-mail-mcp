@@ -56,11 +56,13 @@ enum MailboxRoleDetector {
 
     static func role(for url: MailboxURL) -> MailboxRole {
         guard let last = url.components.last?.lowercased() else { return .other }
-        // Only top-level folders, or folders under Gmail's [Gmail]/[Google Mail] container,
-        // carry a system role: "Projects/Sent" is just a project folder.
+        // Only top-level folders, folders under Gmail's [Gmail]/[Google Mail] container, or folders directly below
+        // the inbox (some IMAP servers keep every folder there) carry a system role: "Projects/Sent" is just a
+        // project folder.
         let depth = url.components.count
         let underGoogle = depth == 2 && url.components[0].hasPrefix("[G")
-        guard depth == 1 || underGoogle else {
+        let underInbox = depth == 2 && isBelowInbox(url.path)
+        guard depth == 1 || underGoogle || underInbox else {
             // "Archive/2020" is still part of the archive.
             if let first = url.components.first?.lowercased(), names[.archive]!.contains(first) { return .archive }
             return .other
@@ -71,4 +73,17 @@ enum MailboxRoleDetector {
         if last.hasPrefix("sent messages") { return .sent }
         return .other
     }
+
+    /// Takes the role from folders below the inbox whose account has a folder with that role elsewhere: next to a
+    /// top-level "Trash", "INBOX/Trash" is just a folder.
+    static func dropRolesTakenOutsideInbox(in mailboxes: inout [Int64: Mailbox]) {
+        for box in mailboxes.values where box.role != .other && isBelowInbox(box.path) {
+            let isTaken = mailboxes.values.contains {
+                $0.accountID == box.accountID && $0.role == box.role && !isBelowInbox($0.path)
+            }
+            if isTaken { mailboxes[box.id]?.role = .other }
+        }
+    }
+
+    private static func isBelowInbox(_ path: String) -> Bool { path.lowercased().hasPrefix("inbox/") }
 }
